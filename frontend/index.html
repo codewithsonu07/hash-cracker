@@ -1,0 +1,135 @@
+﻿<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hashdesk · Checksum tools</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101315;color:#f4f6f5;font:15px/1.5 "Segoe UI",sans-serif;--lime:#cbfa82;--line:#353b3f}
+header,main{width:min(940px,92%);margin:auto}
+header,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{padding:24px 0;border-bottom:1px solid var(--line);font-size:21px;font-weight:700}
+i{display:inline-grid;place-items:center;background:var(--lime);color:#101315;width:34px;height:34px;border-radius:10px;margin-right:9px}
+small,p,footer{color:#aab2b7;font-weight:400}
+header small{font-size:13px}header small:before{content:"●";color:var(--lime);margin-right:7px}
+h1{font-size:clamp(32px,5vw,50px);letter-spacing:-.045em;margin:48px 0 0}
+p{margin:5px 0 30px}
+article{display:grid;grid-template-columns:1.2fr 1fr;border:1px solid var(--line);border-radius:20px;overflow:hidden;background:#1b2023}
+section{padding:clamp(18px,3vw,32px);min-width:0}
+section+section{background:#171b1e;border-left:1px solid var(--line)}
+button,input,textarea,select,nav{font:inherit;border-radius:9px;border:1px solid var(--line);color:inherit;background:#111517;padding:12px}
+button,select,.drop{cursor:pointer}
+button{font-weight:600;background:#292f32}
+button:hover,.drop:hover{border-color:var(--lime)}
+nav{padding:4px;gap:4px}
+nav button{flex:1;padding:9px;border:none;background:transparent;color:#adb6bc}
+[aria-pressed=true]{background:#30373b;color:white}
+label,.row{display:block;margin:22px 0 9px;font-weight:600}
+.row{display:flex;margin:0 0 20px}
+select{padding:8px}
+textarea,input,.primary{width:100%}
+textarea,.drop,code{height:164px;display:block;resize:none;margin:0;background:#111517;font:15px/1.6 Consolas,monospace}
+.drop{position:relative;text-align:center;border:1px dashed #657077;border-radius:10px;padding:46px 12px;color:var(--lime);overflow:hidden;overflow-wrap:anywhere}
+.drop input{position:absolute;inset:0;height:100%;opacity:0;cursor:pointer}
+.drop:focus-within{outline:2px solid white}
+[hidden]{display:none}
+.primary{background:var(--lime);color:#131714;margin-top:20px}
+code{height:auto;min-height:164px;padding:16px;border-radius:10px;overflow-wrap:anywhere;color:var(--lime)}
+#status{margin-top:16px;color:var(--lime)}
+#status.error{color:#ffab99}
+footer{text-align:center;padding:24px;font-size:13px}
+@media(max-width:720px){article{display:block}section+section{border:0;border-top:1px solid var(--line)}h1{margin-top:24px}}
+</style>
+<header><div><i>#</i>Hashdesk</div><small>Local processing</small></header>
+<main>
+<h1>Generate &amp; verify hashes</h1>
+<p>Hash text or a file, then compare the result with a trusted checksum.</p>
+<article>
+<section>
+<nav aria-label="Input type"><button id="textMode" aria-pressed="true">Text</button><button id="fileMode" aria-pressed="false">File</button></nav>
+<div id="writing"><label for="source">Input text</label><textarea id="source" placeholder="Type or paste text here…" spellcheck="false"></textarea></div>
+<div id="upload" hidden><label for="file">Local file</label><label class="drop"><span id="filename">Choose a file or drop it here</span><input type="file" id="file"></label><small>Up to 100 MiB per file</small></div>
+<label for="expected">Expected checksum <small>(optional)</small></label>
+<input id="expected" placeholder="Paste a hexadecimal hash" spellcheck="false">
+<button class="primary" id="run">Generate hash →</button>
+</section>
+<section>
+<div class="row"><label for="algorithm" style="margin:0">Algorithm</label><select id="algorithm"><option>SHA-256</option><option>SHA-512</option></select></div>
+<div class="row">Hash result<button id="copy" disabled>Copy</button></div>
+<code id="result" tabindex="0">—</code>
+<div role="status" id="status"></div>
+</section>
+</article>
+<footer>Your text and files stay in this browser. No uploads or saved history.</footer>
+</main>
+<script>
+const $ = id => document.getElementById(id)
+let files=false, revision=0
+function report(message,error=false){
+  $('status').textContent=message
+  $('status').className=error?'error':''
+}
+function compare(){
+  const expected=$('expected').value.trim().toLowerCase()
+  $('run').textContent=expected?'Verify checksum →':'Generate hash →'
+  if($('copy').disabled)return
+  const hash=$('result').textContent
+  if(!expected)return report(hash.length+' hex characters')
+  if(expected.length!==hash.length || /[^a-f0-9]/.test(expected))
+    return report('Expected '+hash.length+' hexadecimal characters.',true)
+  report(expected===hash?'✓ Checksums match':'Checksums differ',expected!==hash)
+}
+function clearResult(){
+  revision++
+  $('result').textContent='—'
+  $('copy').disabled=true
+  $('copy').textContent='Copy'
+  report('')
+}
+function mode(isFile){
+  files=isFile
+  $('writing').hidden=files
+  $('upload').hidden=!files
+  $('textMode').setAttribute('aria-pressed',!files)
+  $('fileMode').setAttribute('aria-pressed',files)
+  clearResult()
+}
+$('fileMode').onclick=()=>mode(true)
+$('textMode').onclick=()=>mode(false)
+$('source').oninput=$('algorithm').onchange=clearResult
+$('file').onchange=()=>{
+  clearResult()
+  $('filename').textContent=$('file').files[0]?.name || 'Choose a file or drop it here'
+}
+$('expected').oninput=compare
+$('run').onclick=async()=>{
+  clearResult()
+  const ticket=revision, file=$('file').files[0], algorithm=$('algorithm').value
+  if(files&&!file)return report('Choose a file first.',true)
+  if(files&&file.size>100*1024*1024)return report('Choose a file up to 100 MiB.',true)
+  report('Calculating…')
+  try{
+    const bytes=files?await file.arrayBuffer():new TextEncoder().encode($('source').value)
+    const digest=await crypto.subtle.digest(algorithm,bytes)
+    if(ticket!==revision)return
+    $('result').textContent=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')
+    $('copy').disabled=false
+    compare()
+  }catch{
+    if(ticket===revision)report('Could not calculate the hash. Check file access and try Chrome or Edge.',true)
+  }
+}
+$('copy').onclick=async()=>{
+  const ticket=revision
+  try{
+    await navigator.clipboard.writeText($('result').textContent)
+    if(ticket===revision)$('copy').textContent='Copied'
+  }catch{
+    if(ticket===revision){
+      window.getSelection().selectAllChildren($('result'))
+      report('Hash selected. Press Ctrl+C to copy.')
+    }
+  }
+}
+</script>
+</html>
